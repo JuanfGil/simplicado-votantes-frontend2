@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Registro de Votantes</title>
+
+  <!-- Bootstrap CSS + Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+
+  <style>
+    body { background: #f7f8fb; }
+    .card { border: 0; box-shadow: 0 10px 25px rgba(0,0,0,.05); }
+    .required::after { content: " *"; color: #d63384; font-weight: 700; }
+    .table thead th { white-space: nowrap; }
+    .small-muted { font-size: .9rem; color:#6c757d }
+    .cursor-pointer { cursor: pointer; }
+  </style>
+</head>
+
+<body>
+  <div class="container py-4">
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-people-fill fs-3 text-primary"></i>
+        <div>
+          <h1 class="h3 m-0">Registro de Votantes</h1>
+          <div class="small-muted">
+            Campos: <strong>Nombre</strong>, <strong>Cédula</strong>, <strong>Teléfono</strong>, <strong>Municipio</strong>.
+            Guardado local en este navegador.
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-center gap-2">
+        <span id="admin-badge" class="badge text-bg-secondary">Modo visitante</span>
+        <button id="btn-admin" class="btn btn-outline-dark btn-sm">
+          <i class="bi bi-shield-lock"></i> Admin
+        </button>
+        <button id="btn-logout" class="btn btn-outline-secondary btn-sm d-none">
+          <i class="bi bi-box-arrow-right"></i> Salir
+        </button>
+      </div>
+    </div>
+
+    <!-- FORM -->
+    <div class="card mb-4">
+      <div class="card-body">
+        <form id="form" class="row g-3" novalidate>
+          <input type="hidden" id="id" />
+
+          <div class="col-md-3">
+            <label class="form-label required" for="nombre">Nombre</label>
+            <input class="form-control" id="nombre" required />
+            <div class="invalid-feedback">Ingresa un nombre válido, mínimo 2 caracteres.</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label required" for="cedula">Cédula</label>
+            <input class="form-control" id="cedula" inputmode="numeric" pattern="[0-9]{4,}" required />
+            <div class="invalid-feedback" id="cedula-feedback">
+              Ingresa una cédula válida, solo dígitos, mínimo 4.
+            </div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label required" for="telefono">Teléfono</label>
+            <input class="form-control" id="telefono" inputmode="tel" pattern="[0-9]{6,}" required />
+            <div class="invalid-feedback">Ingresa un teléfono válido, solo dígitos, mínimo 6.</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label required" for="municipio">Municipio</label>
+            <input class="form-control" id="municipio" required />
+            <div class="invalid-feedback">Ingresa el municipio.</div>
+          </div>
+
+          <div class="col-12 d-flex gap-2">
+            <button class="btn btn-primary" id="btn-guardar" type="submit">
+              <i class="bi bi-save me-1"></i>Guardar
+            </button>
+
+            <button class="btn btn-secondary d-none" id="btn-cancelar" type="button">
+              <i class="bi bi-x-circle me-1"></i>Cancelar edición
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ADMIN TOOLS -->
+    <div id="admin-tools" class="row g-2 align-items-center mb-3 d-none">
+      <div class="col-sm-8 small-muted">
+        Herramientas de administrador
+      </div>
+
+      <div class="col-sm-4 text-sm-end d-flex gap-2 justify-content-sm-end">
+        <button id="btn-export" class="btn btn-outline-success btn-sm">
+          <i class="bi bi-download"></i> Exportar CSV
+        </button>
+
+        <button id="btn-wipe" class="btn btn-outline-danger btn-sm">
+          <i class="bi bi-trash3"></i> Eliminar todo
+        </button>
+      </div>
+    </div>
+
+    <!-- TOOLS -->
+    <div class="row g-2 align-items-center mb-3">
+      <div class="col-sm-6">
+        <div class="input-group">
+          <span class="input-group-text">
+            <i class="bi bi-search"></i>
+          </span>
+
+          <input id="q" class="form-control" placeholder="Buscar por nombre, cédula, teléfono o municipio" />
+
+          <button id="btn-buscar" class="btn btn-outline-primary">
+            Buscar
+          </button>
+
+          <button id="btn-limpiar" class="btn btn-outline-secondary">
+            Limpiar
+          </button>
+        </div>
+      </div>
+
+      <div class="col-sm-6 text-sm-end small-muted">
+        <span id="contador">0</span> registro(s)
+      </div>
+    </div>
+
+    <!-- TABLE -->
+    <div class="card">
+      <div class="table-responsive">
+        <table class="table table-striped align-middle m-0">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>Nombre</th>
+              <th>Cédula</th>
+              <th>Teléfono</th>
+              <th>Municipio</th>
+              <th>Creado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Admin -->
+  <div class="modal fade" id="adminModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">
+            <i class="bi bi-shield-lock"></i> Acceso administrador
+          </h5>
+
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <label class="form-label" for="admin-pass">Contraseña</label>
+          <input id="admin-pass" type="password" class="form-control" autocomplete="off" />
+          <div class="form-text">La contraseña se ocultará mientras la digitas.</div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">
+            Cancelar
+          </button>
+
+          <button id="btn-admin-login" class="btn btn-primary">
+            Ingresar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap JS Bundle con Popper -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+          integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+          crossorigin="anonymous"></script>
+
+  <script>
+    // ===== CONFIG LOCAL =====
+    const ADMIN_PASSWORD = 'geo2026';
+    const LS_KEY = 'rv:voters:local';
+    const USER_KEY = 'rv:userId:local';
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    let isAdmin = false;
+
+    const userId = getOrCreateUserId();
+
+    // ===== USER ID LOCAL =====
+    function getOrCreateUserId() {
+      let id = localStorage.getItem(USER_KEY);
+
+      if (!id) {
+        id = `user-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(USER_KEY, id);
+      }
+
+      return id;
+    }
+
+    // ===== LOCAL STORAGE =====
+    function lsGetAll() {
+      try {
+        return JSON.parse(localStorage.getItem(LS_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function lsSaveAll(arr) {
+      localStorage.setItem(LS_KEY, JSON.stringify(arr));
+    }
+
+    function lsAdd(v) {
+      const arr = lsGetAll();
+
+      v._lid = v._lid || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      v.userId = userId;
+      v.created_at = v.created_at || new Date().toISOString();
+
+      arr.unshift(v);
+      lsSaveAll(arr);
+
+      return v;
+    }
+
+    function lsUpdate(lid, data) {
+      const arr = lsGetAll();
+      const i = arr.findIndex(x => x._lid === lid);
+
+      if (i >= 0) {
+        arr[i] = {
+          ...arr[i],
+          ...data
+        };
+
+        lsSaveAll(arr);
+      }
+    }
+
+    function lsDelete(lid) {
+      const arr = lsGetAll().filter(x => x._lid !== lid);
+      lsSaveAll(arr);
+    }
+
+    // ===== STATE =====
+    const state = {
+      items: []
+    };
+
+    function fmtDT(iso) {
+      if (!iso) return '';
+      return new Date(iso).toLocaleString('es-CO', { hour12: false });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    // ===== LOAD & RENDER =====
+    function loadAndRender() {
+      const q = $('#q').value.trim().toLowerCase();
+      let all = lsGetAll();
+
+      if (!isAdmin) {
+        all = all.filter(v => v.userId === userId);
+      }
+
+      state.items = all.filter(v => {
+        if (!q) return true;
+
+        const txt = `${v.nombre} ${v.cedula} ${v.telefono} ${v.municipio}`.toLowerCase();
+        return txt.includes(q);
+      });
+
+      render();
+    }
+
+    function render() {
+      const tbody = $('#tbody');
+
+      tbody.innerHTML = '';
+      $('#contador').textContent = state.items.length;
+
+      if (state.items.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">
+              No hay registros para mostrar.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      state.items.forEach((v, idx) => {
+        const tr = document.createElement('tr');
+
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td>${escapeHtml(v.nombre)}</td>
+          <td>${escapeHtml(v.cedula)}</td>
+          <td>${escapeHtml(v.telefono)}</td>
+          <td>${escapeHtml(v.municipio)}</td>
+          <td>${fmtDT(v.created_at)}</td>
+          <td>
+            <button class="btn btn-sm btn-warning me-1"
+                    data-action="edit"
+                    data-id="${escapeHtml(v._lid)}"
+                    ${!isAdmin ? 'disabled title="Solo admin"' : ''}>
+              <i class="bi bi-pencil"></i>
+            </button>
+
+            <button class="btn btn-sm btn-danger"
+                    data-action="del"
+                    data-id="${escapeHtml(v._lid)}"
+                    ${!isAdmin ? 'disabled title="Solo admin"' : ''}>
+              <i class="bi bi-trash"></i>
+            </button>
+          </td>
+        `;
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function clearForm() {
+      $('#id').value = '';
+      $('#form').reset();
+
+      $('#btn-cancelar').classList.add('d-none');
+
+      $$('#form .is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
+      $('#cedula').classList.remove('is-invalid');
+      $('#cedula-feedback').textContent = 'Ingresa una cédula válida, solo dígitos, mínimo 4.';
+    }
+
+    // ===== VALIDACIÓN CÉDULA =====
+    function cedulaExiste(cedula, idActual = '') {
+      const all = lsGetAll();
+
+      return all.some(v => {
+        const mismaCedula = String(v.cedula) === String(cedula);
+        const distintoRegistro = String(v._lid) !== String(idActual);
+
+        return mismaCedula && distintoRegistro;
+      });
+    }
+
+    $('#cedula').addEventListener('blur', () => {
+      const ced = $('#cedula').value.trim();
+      const idActual = $('#id').value;
+
+      if (!ced) return;
+
+      if (cedulaExiste(ced, idActual)) {
+        $('#cedula').classList.add('is-invalid');
+        $('#cedula-feedback').textContent = 'Esta cédula ya está registrada.';
+      } else {
+        $('#cedula').classList.remove('is-invalid');
+        $('#cedula-feedback').textContent = 'Ingresa una cédula válida, solo dígitos, mínimo 4.';
+      }
+    });
+
+    // ===== SUBMIT CREATE / UPDATE =====
+    $('#form').addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const nombre = $('#nombre').value.trim();
+      const cedula = $('#cedula').value.trim();
+      const telefono = $('#telefono').value.trim();
+      const municipio = $('#municipio').value.trim();
+      const rowId = $('#id').value;
+
+      if (
+        nombre.length < 2 ||
+        !/^[0-9]{4,}$/.test(cedula) ||
+        !/^[0-9]{6,}$/.test(telefono) ||
+        municipio.length < 2
+      ) {
+        $$('#form input').forEach(inp => {
+          inp.classList.toggle('is-invalid', !inp.checkValidity());
+        });
+
+        return;
+      }
+
+      if (cedulaExiste(cedula, rowId)) {
+        $('#cedula').classList.add('is-invalid');
+        $('#cedula-feedback').textContent = 'Esta cédula ya está registrada.';
+        return;
+      }
+
+      if (rowId) {
+        if (!isAdmin) {
+          alert('Solo el administrador puede editar registros.');
+          return;
+        }
+
+        lsUpdate(rowId, {
+          nombre,
+          cedula,
+          telefono,
+          municipio
+        });
+
+        alert('Registro actualizado correctamente.');
+      } else {
+        lsAdd({
+          nombre,
+          cedula,
+          telefono,
+          municipio
+        });
+
+        alert('Registro guardado correctamente.');
+      }
+
+      clearForm();
+      loadAndRender();
+    });
+
+    // ===== EDIT / DELETE =====
+    $('#tbody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+
+      if (!isAdmin) return;
+
+      const rowId = btn.dataset.id;
+      const action = btn.dataset.action;
+
+      const v = lsGetAll().find(x => x._lid === rowId);
+
+      if (!v) return;
+
+      if (action === 'edit') {
+        $('#id').value = rowId;
+        $('#nombre').value = v.nombre;
+        $('#cedula').value = v.cedula;
+        $('#telefono').value = v.telefono;
+        $('#municipio').value = v.municipio;
+
+        $('#btn-cancelar').classList.remove('d-none');
+
+        scrollTo({
+          top: 0,
+          behavior: 'smooth'
+        });
+      }
+
+      if (action === 'del') {
+        const confirmar = confirm('¿Eliminar este registro?');
+
+        if (!confirmar) return;
+
+        lsDelete(rowId);
+        alert('Registro eliminado correctamente.');
+        loadAndRender();
+      }
+    });
+
+    $('#btn-cancelar').addEventListener('click', clearForm);
+
+    // ===== BUSCAR =====
+    $('#btn-buscar').addEventListener('click', loadAndRender);
+
+    $('#btn-limpiar').addEventListener('click', () => {
+      $('#q').value = '';
+      loadAndRender();
+    });
+
+    $('#q').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        loadAndRender();
+      }
+    });
+
+    // ===== ADMIN =====
+    const adminModal = new bootstrap.Modal('#adminModal');
+
+    function setAdmin(on) {
+      isAdmin = !!on;
+
+      $('#admin-badge').textContent = on ? 'Admin activo' : 'Modo visitante';
+      $('#admin-badge').className = on ? 'badge text-bg-success' : 'badge text-bg-secondary';
+
+      $('#admin-tools').classList.toggle('d-none', !on);
+      $('#btn-admin').classList.toggle('d-none', on);
+      $('#btn-logout').classList.toggle('d-none', !on);
+
+      clearForm();
+      loadAndRender();
+    }
+
+    $('#btn-admin').addEventListener('click', () => {
+      $('#admin-pass').value = '';
+      adminModal.show();
+
+      setTimeout(() => {
+        $('#admin-pass').focus();
+      }, 300);
+    });
+
+    $('#btn-admin-login').addEventListener('click', () => {
+      const password = $('#admin-pass').value;
+
+      if (password !== ADMIN_PASSWORD) {
+        alert('Contraseña incorrecta.');
+        return;
+      }
+
+      sessionStorage.setItem('rv:admin', 'true');
+
+      $('#admin-pass').value = '';
+      adminModal.hide();
+
+      setAdmin(true);
+    });
+
+    $('#admin-pass').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        $('#btn-admin-login').click();
+      }
+    });
+
+    $('#btn-logout').addEventListener('click', () => {
+      sessionStorage.removeItem('rv:admin');
+      setAdmin(false);
+    });
+
+    // ===== EXPORT CSV =====
+    $('#btn-export').addEventListener('click', () => {
+      if (!isAdmin) {
+        alert('Solo el administrador puede exportar todos los registros.');
+        return;
+      }
+
+      const rows = [
+        ['Nombre', 'Cédula', 'Teléfono', 'Municipio', 'Creado']
+      ].concat(
+        state.items.map(v => [
+          v.nombre,
+          v.cedula,
+          v.telefono,
+          v.municipio,
+          fmtDT(v.created_at)
+        ])
+      );
+
+      const csv = rows.map(r =>
+        r.map(x => `"${String(x || '').replaceAll('"', '""')}"`).join(',')
+      ).join('\n');
+
+      const blob = new Blob([csv], {
+        type: 'text/csv;charset=utf-8;'
+      });
+
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'votantes.csv';
+      a.click();
+
+      URL.revokeObjectURL(url);
+    });
+
+    // ===== ELIMINAR TODO =====
+    $('#btn-wipe').addEventListener('click', () => {
+      if (!isAdmin) {
+        alert('Solo el administrador puede eliminar todos los registros.');
+        return;
+      }
+
+      const confirmar = confirm('¿Está seguro de eliminar todos los registros guardados en este navegador?');
+
+      if (!confirmar) return;
+
+      const segundaConfirmacion = confirm('Esta acción no se puede deshacer. ¿Desea continuar?');
+
+      if (!segundaConfirmacion) return;
+
+      localStorage.removeItem(LS_KEY);
+
+      alert('Todos los registros fueron eliminados.');
+      loadAndRender();
+    });
+
+    // ===== INIT =====
+    if (sessionStorage.getItem('rv:admin') === 'true') {
+      setAdmin(true);
+    } else {
+      setAdmin(false);
+    }
+
+    loadAndRender();
+  </script>
+</body>
+</html>
